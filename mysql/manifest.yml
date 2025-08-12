@@ -1,0 +1,75 @@
+# add service account, volumes, emptydir, initcontainer, mount the volume to pod , image pull policy
+#  /tmp/mysql_root_password.txt => path to store fetched data
+       
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mysql
+  namespace: roboshop #if namespace is not mentioned then pod/deployment will excecute or run in default namespace
+  labels:
+    component: mysql
+    project: roboshop
+    tier: database
+spec:
+  replicas: 1
+  # replica details
+  selector:
+    matchLabels:
+      component: mysql
+      project: roboshop
+      tier: database
+
+    # create pod & details
+  template:
+    metadata:
+      labels:
+        component: mysql
+        project: roboshop
+        tier: database
+
+    # container details
+    # add service account, volumes, emptydir, initcontainer, mount the volume to pod , image pull policy
+    spec:
+      ServiceAccount: roboshop-mysql-secret-reader
+      volumes: 
+        - name: mysql-secret
+          emptyDir: {}
+      containers:
+        - name: mysql
+          image: aneelp/mysql:v2
+          # imagePullPolicy: Always
+          volumeMounts:
+            - mountPath: /tmp
+              name: mysql-secret
+      initContainers:
+        - name: fetch-secret
+          image: amazon/aws-cli
+          command:
+           - sh
+           - -c
+           - |
+                aws secretsmanager get-secret-value --secret-id roboshop/mysql/password --query SecretString --output text | jq -r .MYSQL_ROOT_PASSWORD > /tmp/mysql_root_password.txt
+          volumeMounts:
+            - mountPath: /tmp
+              name: mysql-secret
+---
+# create services
+apiVersion: v1
+kind: Service
+metadata:
+  name: mysql
+  namespace: roboshop
+  labels:
+    component: mysql
+    project: roboshop
+    tier: database
+spec:
+  selector:
+    component: mysql
+    project: roboshop
+    tier: database
+  ports:
+  - protocol: TCP
+    port: 3306  # service port
+    targetPort: 3306 # container port
